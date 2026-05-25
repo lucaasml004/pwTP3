@@ -1,0 +1,624 @@
+<!-- --- TICKER TAPE (RODAPÉ EM CIMA) --- -->
+<div class="ticker-tape-container">
+  <div class="ticker-tape-track">
+    <!-- Duplicate items to create a seamless scrolling loop -->
+    <div class="ticker-item" *ngFor="let item of tickerTapeItems()">
+      <span class="ticker-name">{{ item.ticker }}</span>
+      <span class="ticker-price">${{ item.price | number:'1.2-2' }}</span>
+      <span class="ticker-variation" [ngClass]="{ 'positive': item.isPositive, 'negative': !item.isPositive }">
+        <i class="fa-solid" [class.fa-caret-up]="item.isPositive" [class.fa-caret-down]="!item.isPositive"></i>
+        {{ item.variation > 0 ? '+' : '' }}{{ item.variation | number:'1.2-2' }}%
+      </span>
+    </div>
+    <!-- Duplicate for loop -->
+    <div class="ticker-item" *ngFor="let item of tickerTapeItems()">
+      <span class="ticker-name">{{ item.ticker }}</span>
+      <span class="ticker-price">${{ item.price | number:'1.2-2' }}</span>
+      <span class="ticker-variation" [ngClass]="{ 'positive': item.isPositive, 'negative': !item.isPositive }">
+        <i class="fa-solid" [class.fa-caret-up]="item.isPositive" [class.fa-caret-down]="!item.isPositive"></i>
+        {{ item.variation > 0 ? '+' : '' }}{{ item.variation | number:'1.2-2' }}%
+      </span>
+    </div>
+  </div>
+</div>
+
+<div class="app-layout">
+  <!-- --- BACKGROUND GLOW EFFECT --- -->
+  <div class="glow-orb glow-orb-1"></div>
+  <div class="glow-orb glow-orb-2"></div>
+  <div class="glow-orb glow-orb-3"></div>
+
+  <!-- --- HEADER / TOPBAR --- -->
+  <header class="topbar glass-card animate-fade-in">
+    <div class="brand">
+      <div class="logo-icon">
+        <i class="fa-solid fa-wallet animate-pulse-glow"></i>
+      </div>
+      <div class="brand-text">
+        <h1 class="gradient-text font-display">TradeLuucks</h1>
+        <span class="brand-subtitle"><i class="fa-solid fa-building-columns me-1"></i> Carteira Digital & Investimentos</span>
+      </div>
+    </div>
+    
+    <!-- API Status & Last Update -->
+    <div class="api-status-wrapper">
+      <div class="api-badge" [class.live]="apiConfig().provider !== 'simulated'" (click)="toggleSettings()" title="Configurar API">
+        <span class="status-indicator">
+          <span class="status-dot"></span>
+          <span class="status-pulse"></span>
+        </span>
+        <span>Fonte: <strong>{{ apiConfig().provider === 'simulated' ? 'Offline (Simulado)' : (apiConfig().provider === 'marketstack' ? 'Marketstack API' : (apiConfig().provider === 'finnhub' ? 'Finnhub API' : 'Alpha Vantage')) }}</strong></span>
+        <i class="fa-solid fa-chevron-down ms-2 fs-xs"></i>
+      </div>
+      
+      <div class="last-updated-badge" *ngIf="lastUpdated()" title="Hora da última atualização">
+        <i class="fa-regular fa-clock-rotate-left text-cyan me-1"></i>
+        <span>Sincronizado: <strong class="text-cyan">{{ lastUpdated() }}</strong></span>
+      </div>
+    </div>
+
+    <!-- Botões de Ação Global -->
+    <div class="global-actions">
+      <!-- CARREGAR COTAÇÕES API -->
+      <button class="btn-premium btn-refresh" (click)="loadData()" [disabled]="loading()" title="Carregar cotações atuais via API">
+        <i class="fa-solid fa-arrows-rotate" [class.fa-spin]="loading()"></i>
+        <span>Carregar Cotações</span>
+      </button>
+
+      <div class="actions-divider"></div>
+
+      <button class="btn-secondary btn-icon-only" (click)="onExportJson()" title="Exportar para JSON">
+        <i class="fa-solid fa-file-arrow-down"></i>
+      </button>
+      
+      <label class="btn-secondary btn-icon-only cursor-pointer" title="Importar de JSON">
+        <i class="fa-solid fa-file-arrow-up"></i>
+        <input type="file" (change)="onImportJson($event)" accept=".json" class="d-none">
+      </label>
+      
+      <!-- COMERCIO DE ATIVOS -->
+      <button class="btn-trade-primary" (click)="openBuyModal()" title="Comprar nova ação para a carteira">
+        <i class="fa-solid fa-cart-shopping me-1"></i> Negociar Ativo
+      </button>
+    </div>
+  </header>
+
+  <!-- --- NOTIFICAÇÕES (TOASTS) --- -->
+  <div class="toast-container" *ngIf="successMessage() || errorMessage()">
+    <div class="toast-box success animate-slide-in" *ngIf="successMessage()">
+      <div class="toast-indicator bg-success"></div>
+      <i class="fa-solid fa-circle-check text-success me-3 fs-5"></i>
+      <div class="toast-content">
+        <span class="toast-title">Sucesso</span>
+        <span class="toast-desc">{{ successMessage() }}</span>
+      </div>
+    </div>
+    <div class="toast-box warning animate-slide-in" *ngIf="errorMessage()">
+      <div class="toast-indicator bg-warning"></div>
+      <i class="fa-solid fa-triangle-exclamation text-warning me-3 fs-5"></i>
+      <div class="toast-content">
+        <span class="toast-title">Aviso / Erro</span>
+        <span class="toast-desc">{{ errorMessage() }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- --- ZONA PRINCIPAL DE CONTEÚDO --- -->
+  <main class="container-grid">
+    
+    <!-- --- ESQUERDA: LISTA E TABELA --- -->
+    <section class="main-content">
+      
+      <!-- Cards de Resumo Rápido (KPIs) -->
+      <div class="kpi-grid animate-fade-in">
+        <!-- Card 1: Valor de Aquisição -->
+        <div class="kpi-card glass-card kpi-acquisition">
+          <div class="kpi-card-glow"></div>
+          <div class="kpi-info">
+            <span class="kpi-title">Custos de Compra</span>
+            <span class="kpi-value font-display">{{ totalAcquisition() | currency:'USD':'symbol':'1.2-2':'pt' }}</span>
+            <span class="kpi-detail"><i class="fa-solid fa-vault me-1"></i> Capital Total Aplicado</span>
+          </div>
+          <div class="kpi-icon blue"><i class="fa-solid fa-wallet"></i></div>
+        </div>
+
+        <!-- Card 2: Valor Atual da Carteira -->
+        <div class="kpi-card glass-card kpi-value">
+          <div class="kpi-card-glow"></div>
+          <div class="kpi-info">
+            <span class="kpi-title">Saldo da Carteira</span>
+            <span class="kpi-value font-display text-cyan-glow">{{ totalCurrentValue() | currency:'USD':'symbol':'1.2-2':'pt' }}</span>
+            <span class="kpi-detail">
+              <i class="fa-solid fa-coins me-1"></i> Valor de Mercado Atual
+            </span>
+          </div>
+          <div class="kpi-icon cyan"><i class="fa-solid fa-circle-dollar-to-slot"></i></div>
+        </div>
+
+        <!-- Card 3: Variação da Carteira -->
+        <div class="kpi-card glass-card kpi-variation" [ngClass]="{
+          'pos': totalVariationPercent() > 0, 
+          'neg': totalVariationPercent() < 0,
+          'neu': totalVariationPercent() === 0
+        }">
+          <div class="kpi-card-glow"></div>
+          <div class="kpi-info">
+            <span class="kpi-title">Retorno Líquido</span>
+            <span class="kpi-value font-display" [ngClass]="{'text-success': totalVariationPercent() > 0, 'text-danger': totalVariationPercent() < 0}">
+              {{ totalVariationPercent() > 0 ? '+' : '' }}{{ totalVariationPercent() | number:'1.2-2' }}%
+            </span>
+            <span class="kpi-detail">
+              <i class="fa-solid" [class.fa-arrow-trend-up]="totalVariationPercent() > 0" [class.fa-arrow-trend-down]="totalVariationPercent() < 0" [class.fa-arrows-left-right]="totalVariationPercent() === 0"></i> 
+              Lucro / Prejuízo Acumulado
+            </span>
+          </div>
+          <div class="kpi-icon" [ngClass]="{
+            'green bg-success-light': totalVariationPercent() > 0, 
+            'red bg-danger-light': totalVariationPercent() < 0, 
+            'gray': totalVariationPercent() === 0
+          }">
+            <i class="fa-solid" [class.fa-arrow-trend-up]="totalVariationPercent() > 0" [class.fa-arrow-trend-down]="totalVariationPercent() < 0" [class.fa-minus]="totalVariationPercent() === 0"></i>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabela Principal de Ações -->
+      <div class="table-card glass-card animate-fade-in">
+        <div class="card-header-flex">
+          <div class="card-header-left">
+            <h2 class="card-title">
+              <i class="fa-solid fa-briefcase me-2 font-gradient"></i>Posições Ativas
+            </h2>
+            <span class="card-subtitle">
+              Resumo do saldo e quantidade média dos ativos atualmente sob custódia.
+            </span>
+          </div>
+          <div class="card-header-right">
+            <!-- Sincronizador Rápido de Tabela -->
+            <button class="btn-refresh-pill" (click)="loadData()" [disabled]="loading()" title="Sincronizar cotações atuais">
+              <i class="fa-solid fa-arrows-rotate" [class.fa-spin]="loading()"></i>
+              <span>Sincronizar</span>
+            </button>
+          </div>
+        </div>
+        
+        <div class="table-container">
+          <table class="table-premium">
+            <thead>
+              <tr>
+                <th>Ticker</th>
+                <th>Empresa</th>
+                <th class="d-none-mobile">Data Últ. Compra</th>
+                <th class="text-right">Qtd Posicionada</th>
+                <th class="text-right d-none-mobile">Custo Médio</th>
+                <th class="text-right col-blue">Total Investido</th>
+                <th class="text-right">Cotação Atual</th>
+                <th class="text-right col-green">Valor em Mercado</th>
+                <th class="text-center">Rentabilidade</th>
+                <th class="text-center">Operações</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- Lista de Ações na BD com classe de animação condicional de flash -->
+              <tr *ngFor="let s of stocksCalculated()" [class.row-flash]="animateFlash()">
+                <td class="font-bold">
+                  <span class="ticker-badge">{{ s.ticker }}</span>
+                </td>
+                <td class="company-name-cell">
+                  <div class="company-name">{{ s.empresa }}</div>
+                  <span class="company-details-xs d-none-mobile">{{ s.ticker }} • Nasdaq</span>
+                </td>
+                <td class="d-none-mobile text-muted">{{ s.data_compra | date:'dd/MM/yyyy' }}</td>
+                <td class="text-right font-medium">{{ s.quantidade | number }}</td>
+                <td class="text-right d-none-mobile text-muted">${{ s.preco_compra | number:'1.2-2' }}</td>
+                <td class="text-right font-semibold col-blue">${{ s.totalCusto | number:'1.2-2' }}</td>
+                
+                <!-- Célula de cotação atualizada visualmente -->
+                <td class="text-right">
+                  <div class="price-badge-wrapper">
+                    <span class="price-value font-semibold">${{ s.cotacaoDia | number:'1.2-2' }}</span>
+                    <!-- Badge dinâmico de origem de cotação -->
+                    <span class="price-source" [ngClass]="{
+                      'live': quotes()[s.ticker]?.fallback === false && apiConfig().provider !== 'simulated',
+                      'sim': quotes()[s.ticker]?.fallback !== false || apiConfig().provider === 'simulated'
+                    }">
+                      <span class="source-dot"></span>
+                      {{ (quotes()[s.ticker]?.fallback === false && apiConfig().provider !== 'simulated') ? (apiConfig().provider === 'marketstack' ? 'Marketstack API' : 'Finnhub API') : 'Simulado' }}
+                    </span>
+                  </div>
+                </td>
+                
+                <td class="text-right font-semibold col-green">${{ s.valorAtual | number:'1.2-2' }}</td>
+                <td class="text-center">
+                  <span class="badge-variation-pill" [ngClass]="{
+                    'positive': s.variacao > 0,
+                    'negative': s.variacao < 0,
+                    'neutral': s.variacao === 0
+                  }">
+                    <i class="fa-solid" [class.fa-caret-up]="s.variacao > 0" [class.fa-caret-down]="s.variacao < 0"></i>
+                    {{ s.variacao > 0 ? '+' : '' }}{{ s.variacao | number:'1.2-2' }}%
+                  </span>
+                </td>
+                <!-- Botões Rápidos de COMPRA/VENDA de Ativos -->
+                <td class="text-center table-actions">
+                  <button class="btn-table-buy" (click)="openBuyModal(s)" title="Comprar mais ações de {{ s.ticker }}">
+                    <i class="fa-solid fa-plus-circle"></i> Comp.
+                  </button>
+                  <button class="btn-table-sell" (click)="openSellModal(s)" title="Vender ações de {{ s.ticker }}">
+                    <i class="fa-solid fa-minus-circle"></i> Vend.
+                  </button>
+                  <button class="btn-icon" (click)="openEditModal(s)" title="Editar Ativo"><i class="fa-regular fa-pen-to-square"></i></button>
+                  <button class="btn-icon delete" (click)="onDeleteStock(s)" title="Eliminar Posição"><i class="fa-regular fa-trash-can"></i></button>
+                </td>
+              </tr>
+
+              <!-- Linha de Tabela Vazia -->
+              <tr *ngIf="stocksCalculated().length === 0">
+                <td colspan="10" class="text-center text-muted py-5 empty-table-row">
+                  <i class="fa-solid fa-folder-open d-block fs-2 mb-3 text-muted"></i>
+                  <span class="d-block font-semibold text-primary mb-1">Nenhuma posição ativa sob custódia</span>
+                  <span class="fs-sm text-secondary">Comece a comprar ativos usando o botão "Negociar Ativo" para povoar a sua carteira digital.</span>
+                </td>
+              </tr>
+              
+              <!-- LINHA DE TOTAIS GERAIS -->
+              <tr class="table-totals" *ngIf="stocksCalculated().length > 0">
+                <td colspan="3" class="font-bold d-none-mobile">TOTAL DA CARTEIRA</td>
+                <td colspan="2" class="font-bold d-none-desktop">TOTAL</td>
+                <td class="text-right font-medium d-none-mobile"></td>
+                <td class="text-right font-bold col-blue">${{ totalAcquisition() | number:'1.2-2' }}</td>
+                <td></td>
+                <td class="text-right font-bold col-green">${{ totalCurrentValue() | number:'1.2-2' }}</td>
+                <td class="text-center">
+                  <span class="badge-variation-pill" [ngClass]="{
+                    'positive': totalVariationPercent() > 0,
+                    'negative': totalVariationPercent() < 0,
+                    'neutral': totalVariationPercent() === 0
+                  }">
+                    <i class="fa-solid" [class.fa-caret-up]="totalVariationPercent() > 0" [class.fa-caret-down]="totalVariationPercent() < 0"></i>
+                    {{ totalVariationPercent() > 0 ? '+' : '' }}{{ totalVariationPercent() | number:'1.2-2' }}%
+                  </span>
+                </td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- --- HISTÓRICO DE TRANSAÇÕES --- -->
+      <div class="table-card glass-card animate-fade-in">
+        <div class="card-header-flex">
+          <div class="card-header-left">
+            <h2 class="card-title">
+              <i class="fa-solid fa-clock-rotate-left me-2 text-indigo"></i>Histórico de Operações
+            </h2>
+            <span class="card-subtitle">
+              Registo cronológico das compras e vendas executadas na carteira digital.
+            </span>
+          </div>
+        </div>
+        
+        <div class="table-container">
+          <table class="table-premium">
+            <thead>
+              <tr>
+                <th>Data</th>
+                <th>Ticker</th>
+                <th>Operação</th>
+                <th>Empresa</th>
+                <th class="text-right">Quantidade</th>
+                <th class="text-right">Preço de Execução</th>
+                <th class="text-right col-blue">Valor Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- Lista de Transações da BD -->
+              <tr *ngFor="let tx of transactions()">
+                <td class="text-muted">{{ tx.data | date:'dd/MM/yyyy' }}</td>
+                <td class="font-bold">
+                  <span class="ticker-badge tx-badge">{{ tx.ticker }}</span>
+                </td>
+                <td>
+                  <span class="tx-type-pill" [ngClass]="tx.tipo.toLowerCase()">
+                    <i class="fa-solid" [class.fa-circle-chevron-up]="tx.tipo === 'BUY'" [class.fa-circle-chevron-down]="tx.tipo === 'SELL'"></i>
+                    {{ tx.tipo === 'BUY' ? 'COMPRA' : 'VENDA' }}
+                  </span>
+                </td>
+                <td class="font-medium text-primary">{{ tx.empresa }}</td>
+                <td class="text-right font-medium">{{ tx.quantidade | number }}</td>
+                <td class="text-right text-muted">${{ tx.preco | number:'1.2-2' }}</td>
+                <td class="text-right font-bold" [ngClass]="{'text-success': tx.tipo === 'BUY', 'text-warning': tx.tipo === 'SELL'}">
+                  ${{ (tx.quantidade * tx.preco) | number:'1.2-2' }}
+                </td>
+              </tr>
+
+              <!-- Linha de Tabela Vazia -->
+              <tr *ngIf="transactions().length === 0">
+                <td colspan="7" class="text-center text-muted py-4">
+                  Nenhuma transação registada até ao momento.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- --- DIREITA: GRÁFICOS E CONFIGURAÇÃO --- -->
+    <aside class="sidebar-content animate-fade-in">
+      
+      <!-- Painel de Gráficos Reativos -->
+      <div class="glass-card chart-panel" *ngIf="stocks().length > 0">
+        <h3 class="panel-title"><i class="fa-solid fa-chart-pie-simple me-2 text-cyan"></i>Distribuição & Balanço</h3>
+        
+        <!-- Distribuição de Ativos (Donut Chart) -->
+        <div class="chart-wrapper">
+          <span class="chart-title">Composição da Carteira (% Capital)</span>
+          <div class="chart-container">
+            <svg viewBox="0 0 42 42" class="donut-chart">
+              <circle cx="21" cy="21" r="15.91549430918954" fill="transparent" stroke="rgba(255,255,255,0.03)" stroke-width="4.5"></circle>
+              
+              <circle *ngFor="let slice of donutSlices()" 
+                      cx="21" cy="21" r="15.91549430918954" 
+                      fill="transparent" 
+                      [attr.stroke]="slice.color" 
+                      stroke-width="4.5" 
+                      [attr.stroke-dasharray]="slice.strokeDasharray" 
+                      [attr.stroke-dashoffset]="slice.strokeDashoffset"
+                      class="donut-segment">
+                <title>{{ slice.ticker }} - {{ slice.percentage | number:'1.1-1' }}%</title>
+              </circle>
+              
+              <!-- Texto Central -->
+              <g class="donut-text">
+                <text x="50%" y="47%" class="donut-number">${{ totalCurrentValue() | number:'1.0-0' }}</text>
+                <text x="50%" y="62%" class="donut-label">USD Atual</text>
+              </g>
+            </svg>
+          </div>
+          
+          <!-- Legenda do Donut -->
+          <div class="donut-legend">
+            <div *ngFor="let slice of donutSlices()" class="legend-item">
+              <span class="legend-dot" [style.background-color]="slice.color"></span>
+              <span class="legend-ticker font-semibold">{{ slice.ticker }}</span>
+              <span class="legend-percent text-muted">{{ slice.percentage | number:'1.1-1' }}%</span>
+            </div>
+          </div>
+        </div>
+
+        <hr class="panel-divider">
+
+        <!-- Custo de Aquisição vs Valor Atual (Bar Chart) -->
+        <div class="chart-wrapper">
+          <span class="chart-title">Custo Médio vs Valor de Mercado (USD)</span>
+          <div class="bar-chart-container">
+            <svg viewBox="0 0 300 180" class="bar-chart">
+              <!-- Grid Lines -->
+              <line x1="30" y1="10" x2="290" y2="10" stroke="rgba(255,255,255,0.03)" stroke-width="1"></line>
+              <line x1="30" y1="80" x2="290" y2="80" stroke="rgba(255,255,255,0.03)" stroke-width="1"></line>
+              <line x1="30" y1="150" x2="290" y2="150" stroke="rgba(255,255,255,0.07)" stroke-width="1"></line>
+              
+              <g *ngFor="let item of barChartData(); let i = index">
+                <!-- Ticker Text -->
+                <text [attr.x]="45 + i*60" y="170" fill="var(--text-secondary)" font-size="10" text-anchor="middle" font-family="var(--font-display)">{{ item.ticker }}</text>
+                
+                <!-- Custo Rect -->
+                <rect [attr.x]="27 + i*60" [attr.y]="item.custoy" width="15" [attr.height]="item.custoHeight" fill="url(#indigoGrad)" rx="2" class="bar-rect">
+                  <title>Custo {{ item.ticker }}: {{ item.totalCusto | currency:'USD' }}</title>
+                </rect>
+                
+                <!-- Valor Atual Rect -->
+                <rect [attr.x]="46 + i*60" [attr.y]="item.valory" width="15" [attr.height]="item.valorHeight" fill="url(#cyanGrad)" rx="2" class="bar-rect">
+                  <title>Valor {{ item.ticker }}: {{ item.valorAtual | currency:'USD' }}</title>
+                </rect>
+              </g>
+              
+              <!-- Definitions for Gradients -->
+              <defs>
+                <linearGradient id="indigoGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#6366f1"></stop>
+                  <stop offset="100%" stop-color="#4f46e5" stop-opacity="0.2"></stop>
+                </linearGradient>
+                <linearGradient id="cyanGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#06b6d4"></stop>
+                  <stop offset="100%" stop-color="#0891b2" stop-opacity="0.2"></stop>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="bar-legend">
+            <div class="legend-item"><span class="legend-dot" style="background: #6366f1;"></span> <span class="text-muted">Investido</span></div>
+            <div class="legend-item"><span class="legend-dot" style="background: #06b6d4;"></span> <span class="text-muted">Valor Atual</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Painel de Configurações da API de Cotação -->
+      <div class="glass-card config-panel" [class.open]="showSettings()">
+        <div class="panel-header" (click)="toggleSettings()">
+          <h3 class="panel-title"><i class="fa-solid fa-sliders me-2 text-indigo"></i>Definições de Cotações</h3>
+          <i class="fa-solid" [class.fa-angle-up]="showSettings()" [class.fa-angle-down]="!showSettings()"></i>
+        </div>
+        
+        <div class="panel-body" *ngIf="showSettings()">
+          <div class="form-group">
+            <label class="form-label">Fornecedor de Dados</label>
+            <select [ngModel]="apiProviderInput()" (ngModelChange)="apiProviderInput.set($event); onSaveApiConfig()" class="input-premium">
+              <option value="simulated">Modo Simulado (Demo)</option>
+              <option value="marketstack">Marketstack API (Recomendado)</option>
+              <option value="finnhub">Finnhub API</option>
+              <option value="alphavantage">Alpha Vantage API</option>
+            </select>
+          </div>
+
+          <div class="form-group" *ngIf="apiProviderInput() !== 'simulated'">
+            <label class="form-label">Chave de Acesso API</label>
+            <div class="input-with-button">
+              <input type="password" [ngModel]="apiKeyInput()" (ngModelChange)="apiKeyInput.set($event)" placeholder="Usando chave padrão do servidor..." class="input-premium">
+            </div>
+            <button class="btn-premium w-100 mt-2" (click)="onSaveApiConfig()">
+              Gravar & Sincronizar
+            </button>
+            <span class="help-text">Insira uma chave para sobrepor a chave do servidor, ou deixe em branco para usar a chave pré-configurada.</span>
+          </div>
+
+          <!-- DEMO LIVE: Ajustar cotações simuladas para ver a reatividade instantânea -->
+          <div class="simulated-prices-editor" *ngIf="stocks().length > 0">
+            <h4 class="editor-subtitle"><i class="fa-solid fa-pen-to-square me-1 text-muted"></i>Ajustar Cotações (Modo Demo)</h4>
+            <span class="help-text mb-3 d-block">Modifique os valores para simular oscilações e testar as reações da tabela (Cores e Gráficos):</span>
+            
+            <div class="editor-row" *ngFor="let s of stocks()">
+              <span class="editor-ticker font-semibold">{{ s.ticker }}</span>
+              <div class="input-group-inline">
+                <input type="number" step="0.5" #simPrice [value]="quotes()[s.ticker]?.price ?? s.preco_simulado ?? s.preco_compra" class="input-premium-sm">
+                <button class="btn-icon-check" (click)="onUpdateSimulatedPrice(s, simPrice.value)" title="Aplicar Cotação">
+                  <i class="fa-solid fa-check"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- --- FOOTER --- -->
+  <footer class="app-footer text-center py-4 text-muted animate-fade-in">
+    <div class="footer-content">
+      <p class="school-tag">Programação Web II — Engenharia Informática IPCA</p>
+      <p class="db-status-tag mt-1">
+        <span class="status-indicator live"><span class="status-dot"></span></span>
+        Conectado ao Cluster MongoDB Atlas Cloud.
+      </p>
+    </div>
+  </footer>
+
+  <!-- --- MODAL DIALOG: ADICIONAR / EDITAR AÇÃO --- -->
+  <div class="modal-overlay" *ngIf="showModal()" (click)="closeModal()">
+    <div class="modal-content glass-card animate-zoom-in" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">
+          <i class="fa-solid" [class.fa-circle-plus]="!isEditing()" [class.fa-pen-to-square]="isEditing()"></i>
+          {{ isEditing() ? 'Editar Ativo da Carteira' : 'Adicionar Novo Ativo' }}
+        </h3>
+        <button class="btn-close-modal" (click)="closeModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      
+      <form (submit)="onSubmitStock()">
+        <div class="modal-body">
+          <div class="form-group mb-3">
+            <label class="form-label">Ticker da Ação (Ex: AAPL, TSLA, MSFT)</label>
+            <input type="text" [(ngModel)]="modalStock().ticker" name="ticker" required placeholder="Ex: AAPL" class="input-premium uppercase" [disabled]="isEditing()">
+          </div>
+          
+          <div class="form-group mb-3">
+            <label class="form-label">Nome da Empresa</label>
+            <input type="text" [(ngModel)]="modalStock().empresa" name="empresa" required placeholder="Ex: Apple Inc." class="input-premium">
+          </div>
+          
+          <div class="form-group mb-3">
+            <label class="form-label">Data de Aquisição</label>
+            <input type="date" [(ngModel)]="modalStock().data_compra" name="data_compra" required class="input-premium">
+          </div>
+          
+          <div class="row-2 mb-2">
+            <div class="form-group">
+              <label class="form-label">Quantidade</label>
+              <input type="number" [(ngModel)]="modalStock().quantidade" name="quantidade" required min="1" step="1" class="input-premium">
+            </div>
+            
+            <div class="form-group">
+              <label class="form-label">Preço de Compra (USD)</label>
+              <input type="number" [(ngModel)]="modalStock().preco_compra" name="preco_compra" required min="0.01" step="0.01" class="input-premium">
+            </div>
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" (click)="closeModal()">Cancelar</button>
+          <button type="submit" class="btn-premium btn-save">
+            <i class="fa-solid fa-floppy-disk me-1"></i> Confirmar Ativo
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- --- MODAL DIALOG: NEGOCIAR ATIVO (COMPRAR / VENDER) --- -->
+  <div class="modal-overlay" *ngIf="showTxModal()" (click)="closeTxModal()">
+    <div class="modal-content glass-card animate-zoom-in" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h3 class="modal-title">
+          <i class="fa-solid fa-money-bill-transfer text-indigo me-2"></i>
+          Negociar Ativo Financeiro
+        </h3>
+        <button class="btn-close-modal" (click)="closeTxModal()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      
+      <form (submit)="onSubmitTx()">
+        <div class="modal-body">
+          <!-- Seleção COMPRA / VENDA -->
+          <div class="form-group mb-3">
+            <label class="form-label">Tipo de Operação</label>
+            <div class="tx-toggle-group">
+              <button type="button" class="tx-toggle-btn buy" [class.active]="modalTx().tipo === 'BUY'" (click)="modalTx().tipo = 'BUY'">
+                <i class="fa-solid fa-cart-shopping me-1"></i> COMPRA
+              </button>
+              <button type="button" class="tx-toggle-btn sell" [class.active]="modalTx().tipo === 'SELL'" (click)="modalTx().tipo = 'SELL'">
+                <i class="fa-solid fa-sack-dollar me-1"></i> VENDA
+              </button>
+            </div>
+          </div>
+
+          <div class="form-group mb-3">
+            <label class="form-label">Ticker do Ativo (Ex: AAPL, MSFT, TSLA)</label>
+            <input type="text" [(ngModel)]="modalTx().ticker" name="ticker" required placeholder="Ex: AAPL" class="input-premium uppercase">
+          </div>
+          
+          <div class="form-group mb-3">
+            <label class="form-label">Nome da Empresa</label>
+            <input type="text" [(ngModel)]="modalTx().empresa" name="empresa" required placeholder="Ex: Apple Inc." class="input-premium">
+          </div>
+          
+          <div class="form-group mb-3">
+            <label class="form-label">Data da Operação</label>
+            <input type="date" [(ngModel)]="modalTx().data" name="data" required class="input-premium">
+          </div>
+          
+          <div class="row-2 mb-2">
+            <div class="form-group">
+              <label class="form-label">Quantidade</label>
+              <input type="number" [(ngModel)]="modalTx().quantidade" name="quantidade" required min="1" step="1" class="input-premium">
+            </div>
+            
+            <div class="form-group">
+              <label class="form-label">Preço da Operação (USD)</label>
+              <input type="number" [(ngModel)]="modalTx().preco" name="preco" required min="0.01" step="0.01" class="input-premium">
+            </div>
+          </div>
+        </div>
+        
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" (click)="closeTxModal()">Cancelar</button>
+          <button type="submit" class="btn-premium" [class.btn-buy-submit]="modalTx().tipo === 'BUY'" [class.btn-sell-submit]="modalTx().tipo === 'SELL'">
+            <i class="fa-solid" [class.fa-cart-shopping]="modalTx().tipo === 'BUY'" [class.fa-sack-dollar]="modalTx().tipo === 'SELL'"></i>
+            Confirmar {{ modalTx().tipo === 'BUY' ? 'Compra' : 'Venda' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- --- CARREGANDO OVERLAY --- -->
+  <div class="loading-overlay" *ngIf="loading()">
+    <div class="loader-content">
+      <div class="spinner-container-premium">
+        <div class="spinner-core"></div>
+        <div class="spinner-ring"></div>
+      </div>
+      <span class="loading-text mt-3">Sincronizando com as APIs do Mercado...</span>
+    </div>
+  </div>
+</div>
